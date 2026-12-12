@@ -1,0 +1,14 @@
+[
+  {"id": "area:timing", "type": "area", "title": "Timing"},
+  {"id": "area:latency", "type": "area", "title": "Latency"},
+  {"id": "area:architecture", "type": "area", "title": "Architecture"},
+  {"id": "area:datasets", "type": "area", "title": "Datasets"},
+  {"id": "doc:docs/research/onset-detection.md", "type": "doc", "title": "Onset detection"},
+  {"id": "doc:docs/research/latency-budget.md", "type": "doc", "title": "Latency budget"},
+  {"id": "doc:docs/design/adr-001-store.md", "type": "doc", "title": "ADR 1: the store"},
+  {"id": "doc:private:notes/ideas.md", "type": "doc", "title": "Ideas"},
+  {"id": "epic:12", "type": "epic", "title": "Ship the first instrument"},
+  {"id": "epic:40", "type": "epic", "title": "Datasets"},
+  {"id": "decision:adr-1", "type": "decision", "title": "Use one store"},
+  {"id": "experiment:x1", "type": "experiment", "title": "Onset F1 on the test set"}
+]

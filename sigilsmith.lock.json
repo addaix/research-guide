@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "package": "0.9.0",
+  "config": "98ab4274884d2e37",
+  "generators": {
+    "grid@1": {
+      "fingerprint": "09e199e9b25cef5d6e3a8ae5f6fb7c63"
+    },
+    "rings@1": {
+      "fingerprint": "ad12f93edbaf9d850a13403259301094"
+    },
+    "shapes@1": {
+      "fingerprint": "5e2fdf2011bddb4d9a6e7ab2eb451040"
+    }
+  },
+  "samples": {
+    "area:timing": {
+      "ref": "shapes@1",
+      "image": "3b3916d94900efc8f4ba2c985bd2c64e"
+    },
+    "area:latency": {
+      "ref": "shapes@1",
+      "image": "d8654271797cf1e0de55946ed80a0af2"
+    },
+    "area:architecture": {
+      "ref": "shapes@1",
+      "image": "cf6046eb0389f480d58bf77456b9ad75"
+    },
+    "area:datasets": {
+      "ref": "shapes@1",
+      "image": "1482b391d2d344dca047ce9e81ca739a"
+    },
+    "doc:docs/research/onset-detection.md": {
+      "ref": "rings@1",
+      "image": "b784d2005abb9e71b1d7417ea56d8d38"
+    },
+    "doc:docs/research/latency-budget.md": {
+      "ref": "rings@1",
+      "image": "8ed573cb28acb976f563b2e5a388f11a"
+    },
+    "doc:docs/design/adr-001-store.md": {
+      "ref": "rings@1",
+      "image": "4c8ccf51fe4c0c46bed7c36325c3340c"
+    },
+    "doc:private:notes/ideas.md": {
+      "ref": "rings@1",
+      "image": "b8dbf887a073620967f7f5c66bdd13a5"
+    },
+    "epic:12": {
+      "ref": "grid@1",
+      "image": "e1e19534d348bd7147d42ee29a657fd9"
+    },
+    "epic:40": {
+      "ref": "grid@1",
+      "image": "55432c8d38176fd63f58036296a889ad"
+    },
+    "decision:adr-1": {
+      "ref": "grid@1",
+      "image": "2e4854397d076e2919a8d16b80bbf219"
+    },
+    "experiment:x1": {
+      "ref": "grid@1",
+      "image": "b854022287ff5b3f1d56cd4e2e4b6177"
+    }
+  }
+}

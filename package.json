@@ -1,0 +1,85 @@
+{
+  "name": "research-guide",
+  "version": "0.1.0",
+  "description": "A living guide to a repo's research: docs, curation and issue tracker into one static site, rebuilt by a pluggable policy",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/addaix/research-guide.git"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "sigilsmith.config.json"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts src/cli.ts --format esm --dts --clean",
+    "icons": "sigilsmith build",
+    "test": "vitest run",
+    "lint": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "ci-local": "npm run lint && npm test && npm run build",
+    "prepare": "npm run build"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "tsup": "^8",
+    "typescript": "^5",
+    "vitest": "^5",
+    "@types/node": "^22"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "wads": {
+    "ci": {
+      "subdir": ".",
+      "packageManager": "npm",
+      "nodeVersions": [
+        "22",
+        "24"
+      ],
+      "publishNode": "24",
+      "lintCommand": "npm run lint --if-present",
+      "testCommand": "npm test --if-present",
+      "buildCommand": "npm run build --if-present",
+      "publish": {
+        "enabled": true,
+        "marker": "[publish-npm]",
+        "registry": "https://registry.npmjs.org",
+        "provenance": true,
+        "trustedPublishing": true,
+        "access": "public"
+      }
+    }
+  },
+  "keywords": [
+    "research",
+    "documentation",
+    "github",
+    "issues",
+    "static-site",
+    "dashboard",
+    "annals"
+  ],
+  "author": "Thor Whalen",
+  "bin": {
+    "research-guide": "./dist/cli.js"
+  },
+  "dependencies": {
+    "marked": "^18",
+    "sigilsmith": "^0.9.0",
+    "zod": "^4.2.0"
+  }
+}

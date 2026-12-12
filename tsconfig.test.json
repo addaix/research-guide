@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"], "noEmit": true, "rootDir": "." },
+  "include": ["src", "test"],
+  "exclude": ["dist", "node_modules"]
+}

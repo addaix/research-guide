@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "itemType": { "field": "type" },
+  "key": { "field": "id", "fallback": ["title"] },
+  "policy": {
+    "default": "grid@1",
+    "rules": [
+      { "when": { "type": "area" }, "use": "shapes@1" },
+      { "when": { "type": "doc" }, "use": "rings@1" },
+      { "when": { "type": "epic" }, "use": "grid@1" }
+    ]
+  },
+  "delivery": { "strategy": "derived", "format": "svg" },
+  "budget": { "maxGzipBytes": 9000 },
+  "samples": "sigilsmith.samples.json",
+  "output": { "gen": "src/sigilsmith.gen.ts" }
+}
