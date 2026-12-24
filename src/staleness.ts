@@ -38,7 +38,7 @@ export interface StaleReport {
   missing: DocEntry[];
   decisionsMoved: Array<{ issue: number; title: string }>;
   newManualTasks: Array<{ number: number; title: string }>;
-  /** The tracker's own warnings (a cache fallback, a list at its limit). */
+  /** The tracker's warnings (a cache fallback, a list at its limit) and the build's own (icons, shared page addresses). */
   warnings: string[];
 }
 
