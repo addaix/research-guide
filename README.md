@@ -3,13 +3,17 @@
 A living guide to a repo's research, built from three sources: its docs tree, a curation file and its issue tracker. The output is one static site with a card per doc, the experiments and their verdicts, the decisions, the epics with their progress, and the open issues by theme. A rebuild policy keeps it current without rebuilding on every deploy, and annals publishes it under one stable link.
 
 ```bash
-npm install -g research-guide        # or: npx research-guide ...
+git clone https://github.com/addaix/research-guide && cd research-guide
+npm install && npm install -g .       # builds it, then links the command to this folder
+
 cd your-repo
 research-guide init                  # writes docs/research-guide.json
 research-guide build                 # builds the site, prints what is not curated yet
 research-guide build --publish       # and publishes it (annals)
 research-guide check                 # the curation file's tests, for CI
 ```
+
+The package is not on npm yet, so it is installed from a clone; `git pull && npm install` there brings it up to date.
 
 The site is a folder: open `~/.local/share/research-guide/<owner>/<repo>/site/index.html`, or publish it. It is built outside the repo, because it can include private working notes.
 
@@ -80,7 +84,7 @@ Some repos deploy many times a day, so a deploy hook calls `research-guide build
 
 - Every build records its wall time, CPU time, model tokens and pages written (`research-guide status` shows them).
 - When the last build was cheap (under `cheapSeconds`, default 20 s, with no tokens), every request rebuilds.
-- Otherwise it allows `maxPerDay` rebuilds (default 2) per rolling 24 hours. Requests beyond that are deferred, and the next call after the window opens rebuilds once for all of them.
+- Otherwise it allows `maxPerDay` rebuilds (default 2) per rolling 24 hours. Requests beyond that are deferred, and the next call after the window opens rebuilds once for all of them. With a limit of 0 they are skipped: only `--now` rebuilds.
 - Builds are incremental. Git dates are cached by content hash, the tracker snapshot is reused while it is fresh and then refreshed incrementally, and only pages whose inputs changed are rewritten.
 
 The overrides need no code:

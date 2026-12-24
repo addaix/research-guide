@@ -30,7 +30,8 @@ export function aggregate(rows: Array<Record<string, string>>, chart: Pick<Chart
   const groups = new Map<string, number[]>();
   for (const row of rows) {
     if (chart.filter && Object.entries(chart.filter).some(([k, v]) => row[k] !== v)) continue;
-    const v = Number(row[chart.value!]);
+    const cell = row[chart.value!];
+    const v = cell?.trim() ? Number(cell) : NaN; // a blank cell is a missing measurement, not 0
     if (!Number.isFinite(v)) continue;
     const key = row[chart.groupBy!];
     groups.set(key, [...(groups.get(key) ?? []), v]);

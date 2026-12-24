@@ -35,6 +35,30 @@ describe('build', () => {
     expect(research).toMatch(/<details class="more">/); // the rest of the abstract is collapsed
   });
 
+  it('gives headings the ids GitHub gives them, so links to a section land', async () => {
+    const { root, home } = makeRepo({
+      'docs/research/toc.md': '# The `camera` path: what\'s *slow*?\n\n[1](#results--more) [2](#results--more-1) [3](new-idea.md#a-new-idea)\n\n## Results & more\n\n## Results &amp; more\n\n## [Linked](x.md) `a_b`\n\n## Été 研究\n\n## !!!\n\nSetext\n------\n',
+    });
+    await build(opts(root, home));
+    const doc = readFileSync(join(home, 'site', 'doc', 'docs-research-toc.html'), 'utf8');
+    expect([...doc.matchAll(/<h[1-6] id="([^"]*)"/g)].map((m) => m[1])).toEqual(['the-camera-path-whats-slow', 'results--more', 'results--more-1', 'linked-a_b', 'été-研究', 'setext']);
+    expect(doc).toContain('<h2>!!!</h2>');
+    expect(doc).toContain('href="../doc/docs-research-new-idea.html#a-new-idea"');
+    expect(readFileSync(join(home, 'site', 'doc', 'docs-research-new-idea.html'), 'utf8')).toContain('<h1 id="a-new-idea">');
+  });
+
+  it('refuses two docs that would share one page, and writes nothing', async () => {
+    const { root, home } = makeRepo({ 'docs/a-b.md': '# One\n', 'docs/a/b.md': '# Two\n' });
+    await expect(build(opts(root, home))).rejects.toThrow(/share one page[\s\S]*doc\/docs-a-b\.html: docs\/a(-|\/)b\.md, docs\/a(-|\/)b\.md/);
+    expect(existsSync(join(home, 'site', 'index.html'))).toBe(false);
+  });
+
+  it('opens the month a link points at with the script every page has, once', async () => {
+    const { root, home } = makeRepo();
+    await build(opts(root, home));
+    expect(readFileSync(join(home, 'site', 'timeline.html'), 'utf8').match(/hashchange/g)).toHaveLength(1);
+  });
+
   it('draws sigilsmith icons inline by default', async () => {
     const { root, home } = makeRepo();
     const { icons: _drop, ...rest } = opts(root, home);

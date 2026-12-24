@@ -16,11 +16,11 @@ import { noIcons, sigilIcons, type IconSource } from './icons.js';
 import { policyFor, startMeasure, type BuildRecord, type Decision, type RebuildPolicy } from './policy.js';
 import { CSS, docPage, iconKey, renderDoc, renderPages, slugOf, type GuideModel, type IconKind } from './render.js';
 import { GuideDataSchema, PrivateDataSchema, vocabsOf, type DocEntry, type GuideData, type PrivateData } from './schema.js';
-import { ghTracker, loadTracker, privateDocs, repoDocs, resolveDocPath, type Tracker } from './sources.js';
+import { ghTracker, loadTracker, privateDocs, repoDocs, resolveDocPath, type DiskDoc, type Tracker } from './sources.js';
 import { readState, reportLines, staleness, writeState, type GuideState, type StaleReport } from './staleness.js';
 
 /** Bump when the page markup changes, so incremental builds re-render every doc page (a CSS change is caught by itself). */
-export const RENDER_VERSION = '2';
+export const RENDER_VERSION = '3';
 
 export type Enricher = (model: GuideModel, ctx: { addTokens(n: number): void }) => void | Promise<void>;
 
@@ -79,6 +79,17 @@ function copyFigures(entries: DocEntry[], cfg: GuideConfig): Map<string, string[
   return figures;
 }
 
+/** Two docs whose paths differ only in what an address drops (`a-b.md`, `a/b.md`) would share one page. */
+function checkPages(docs: DiskDoc[]): void {
+  const byPage = new Map<string, string[]>();
+  for (const { path } of docs) byPage.set(docPage(path), [...(byPage.get(docPage(path)) ?? []), path]);
+  const clashes = [...byPage].filter(([, paths]) => paths.length > 1);
+  if (clashes.length) {
+    const lines = clashes.map(([page, paths]) => `  ${page}: ${paths.join(', ')}`).join('\n');
+    throw new Error(`these docs would share one page; rename all but one of each (an address keeps only the letters a to z and digits of a path):\n${lines}`);
+  }
+}
+
 async function drawIcons(source: IconSource, items: Array<{ kind: IconKind; id: string; title: string }>, warnings: string[]): Promise<Map<string, string>> {
   const icons = new Map<string, string>();
   try {
@@ -112,6 +123,7 @@ export async function build(opts: BuildOptions = {}): Promise<BuildResult> {
   const priv = loadPrivate(cfg.privateDataPath);
   const dates = { ...prev.dates };
   const disk = [...repoDocs(cfg.repoRoot, cfg.docsRoots, dates), ...privateDocs(cfg.privateRoots)];
+  checkPages(disk);
   lap('docs');
   const { data: tracker, fetched } = loadTracker(opts.tracker ?? ghTracker(), cfg.trackerCachePath,
     { repo: cfg.repo, epics: data.epics, discussions: data.discussions },

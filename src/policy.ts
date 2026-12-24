@@ -9,8 +9,8 @@
  *
  * The default, `throttled`, measures first: when the last build was cheap (under
  * `cheapSeconds` of wall time, no model tokens), every request rebuilds. Otherwise it
- * allows `maxPerDay` rebuilds per rolling 24 hours, and defers the rest to the moment
- * the oldest one leaves the window; the deferred request is remembered, so the next
+ * allows `maxPerDay` rebuilds per rolling 24 hours (0: none), and defers the rest to the
+ * moment enough of them have left the window; the deferred request is remembered, so the next
  * call after that moment (a later deploy, a scheduled run) rebuilds once for all of them.
  */
 
@@ -60,8 +60,11 @@ export function throttled({ maxPerDay = 2, cheapSeconds = 20 }: { maxPerDay?: nu
     }
     const inWindow = history.filter((b) => now.getTime() - Date.parse(b.at) < DAY);
     if (inWindow.length < maxPerDay) return { action: 'rebuild', reason: `${inWindow.length} of ${maxPerDay} rebuilds used in the last 24 h` };
-    const nextDue = new Date(Date.parse(inWindow[0].at) + DAY).toISOString();
-    return { action: 'defer', reason: `${maxPerDay} rebuilds already in the last 24 h (the last took ${(last.wallMs / 1000).toFixed(1)} s)`, nextDue };
+    if (maxPerDay <= 0) return { action: 'skip', reason: 'a limit of 0 rebuilds a day (use --now to rebuild)' };
+    // The build whose leaving brings the count under the limit; more than `maxPerDay` can be in the window, as cheap and forced ones count too.
+    const blocking = inWindow.at(-Math.ceil(maxPerDay))!;
+    const nextDue = new Date(Date.parse(blocking.at) + DAY).toISOString();
+    return { action: 'defer', reason: `${inWindow.length} rebuilds already in the last 24 h (the last took ${(last.wallMs / 1000).toFixed(1)} s)`, nextDue };
   };
 }
 
