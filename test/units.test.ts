@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { aggregate, parseCsv } from '../src/charts.js';
 import { checkCuration } from '../src/check.js';
 import { slugFromRemote } from '../src/config.js';
 import { never, policyFor, throttled, type BuildRecord } from '../src/policy.js';
@@ -29,6 +30,24 @@ describe('throttled policy', () => {
     expect(p({ now, history: [rec('2026-12-11T09:00:00Z', 60_000), rec('2026-12-12T01:00:00Z', 60_000)], force: false }).action).toBe('rebuild');
     const d = p({ now, history: [rec('2026-12-12T01:00:00Z', 60_000), rec('2026-12-12T02:00:00Z', 60_000)], force: false });
     expect(d).toEqual({ action: 'defer', reason: expect.any(String), nextDue: '2026-12-13T01:00:00.000Z' });
+  });
+  it('names the moment the call can go through, also when cheap builds overfilled the window', () => {
+    const history = [...Array.from({ length: 10 }, (_, i) => rec(`2026-12-12T0${i}:00:00Z`, 3000)), rec('2026-12-12T10:00:00Z', 60_000)];
+    const d = p({ now, history, force: false });
+    expect(d).toMatchObject({ action: 'defer', nextDue: '2026-12-13T09:00:00.000Z' });
+    const at = (iso: string) => p({ now: new Date(iso), history, force: false }).action;
+    expect([at('2026-12-13T08:59:59Z'), at('2026-12-13T09:00:00Z')]).toEqual(['defer', 'rebuild']);
+  });
+  it('finds that moment in a history that is out of order', () => {
+    const one = throttled({ maxPerDay: 1, cheapSeconds: 0 });
+    expect(one({ now, history: [rec('2026-12-12T09:00:00Z', 60_000), rec('2026-12-12T01:00:00Z', 60_000)], force: false })).toMatchObject({ action: 'defer', nextDue: '2026-12-13T09:00:00.000Z' });
+  });
+  it('skips with a limit of 0, whatever the window holds', () => {
+    const none = throttled({ maxPerDay: 0, cheapSeconds: 0 });
+    for (const at of ['2026-12-01T01:00:00Z', '2026-12-12T01:00:00Z']) {
+      expect(none({ now, history: [rec(at, 60_000)], force: false })).toMatchObject({ action: 'skip', reason: expect.stringContaining('limit of 0') });
+      expect(none({ now, history: [rec(at, 60_000)], force: true }).action).toBe('rebuild');
+    }
   });
   it('is chosen by name from the settings', () => {
     expect(policyFor({ policy: 'never', maxPerDay: 2, cheapSeconds: 20 })).toBe(never);
@@ -95,6 +114,15 @@ describe('check', () => {
     }));
     const msgs = checkCuration(join(root, 'docs/research-guide.json'), { repoRoot: root, privatePath: priv }).map((p) => p.message);
     expect(msgs).toEqual(['id "x1" is already used in the public file']);
+  });
+});
+
+describe('charts', () => {
+  it('leaves out a blank cell, and keeps a measured 0', () => {
+    const rows = parseCsv('stage,ms\nrender,4\nrender,\nrender, \naudio,0\naudio,6\nidle,\n');
+    const by = (agg: 'mean' | 'min' | 'max') => Object.fromEntries(aggregate(rows, { value: 'ms', groupBy: 'stage', agg }).map((b) => [b.key, b.value]));
+    expect(by('mean')).toEqual({ render: 4, audio: 3 });
+    expect(by('min')).toEqual({ render: 4, audio: 0 });
   });
 });
 

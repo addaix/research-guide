@@ -35,6 +35,54 @@ describe('build', () => {
     expect(research).toMatch(/<details class="more">/); // the rest of the abstract is collapsed
   });
 
+  it('gives headings the ids GitHub gives them, so links to a section land', async () => {
+    const { root, home } = makeRepo({
+      'docs/research/toc.md': '# The `camera` path: what\'s *slow*?\n\n[1](#results--more) [2](#results--more-1) [3](new-idea.md#a-new-idea)\n\n## Results & more\n\n## Results &amp; more\n\n## [Linked](x.md) `a_b`\n\n## Été 研究\n\n## !!!\n\nSetext\n------\n',
+    });
+    await build(opts(root, home));
+    const doc = readFileSync(join(home, 'site', 'doc', 'docs-research-toc.html'), 'utf8');
+    expect([...doc.matchAll(/<h[1-6] id="([^"]*)"/g)].map((m) => m[1])).toEqual(['the-camera-path-whats-slow', 'results--more', 'results--more-1', 'linked-a_b', 'été-研究', 'setext']);
+    expect(doc).toContain('<h2>!!!</h2>');
+    expect(doc).toContain('href="../doc/docs-research-new-idea.html#a-new-idea"');
+    expect(readFileSync(join(home, 'site', 'doc', 'docs-research-new-idea.html'), 'utf8')).toContain('<h1 id="a-new-idea">');
+  });
+
+  it.each([
+    ['## ![logo](l.png) Title', '-title'],
+    ['## <a name="x"></a>Title', 'title'],
+    ['## H<sub>2</sub>O', 'h2o'],
+    ['## Title <!-- omit in toc -->', 'title-'],
+    ['## R² score', 'r-score'],
+    ['## R&D; costs', 'rd-costs'],
+    ['## `&lt;div&gt;` tag', 'ltdivgt-tag'],
+    ['## Caf&#233; \\*notes\\* **and _more_**', 'café-notes-and-more'],
+  ])('gives %s the id %s', async (line, id) => {
+    const { root, home } = makeRepo({ 'docs/research/one.md': `# One\n\n${line}\n` });
+    await build(opts(root, home));
+    expect(readFileSync(join(home, 'site', 'doc', 'docs-research-one.html'), 'utf8')).toContain(`<h2 id="${id}">`);
+  });
+
+  it('warns about docs that share one page address, and still builds', async () => {
+    const { root, home } = makeRepo({ 'docs/a-b.md': '# One\n', 'docs/a/b.md': '# Two\n', 'docs/研究.md': '# Three\n', 'docs/設計.md': '# Four\n', 'docs/C-d.md': '# Five\n', 'docs/c/d.md': '# Six\n' });
+    const r = await build(opts(root, home));
+    expect(r.status).toBe('built');
+    const shared = r.report!.warnings.filter((w) => w.includes('one page address'));
+    expect(shared).toHaveLength(3);
+    for (const [i, page] of ['docs-a-b', 'docs-c-d', 'docs'].entries()) expect(shared.some((w) => w.includes(`(doc/${page}.html,`)), String(i)).toBe(true);
+  });
+
+  it('says nothing of a doc that two overlapping roots both hold', async () => {
+    const { root, home } = makeRepo();
+    const r = await build({ ...opts(root, home), docsRoots: ['docs', 'docs/research'] });
+    expect(r.report!.warnings.filter((w) => w.includes('one page address'))).toEqual([]);
+  });
+
+  it('opens the month a link points at with the script every page has, once', async () => {
+    const { root, home } = makeRepo();
+    await build(opts(root, home));
+    expect(readFileSync(join(home, 'site', 'timeline.html'), 'utf8').match(/hashchange/g)).toHaveLength(1);
+  });
+
   it('draws sigilsmith icons inline by default', async () => {
     const { root, home } = makeRepo();
     const { icons: _drop, ...rest } = opts(root, home);

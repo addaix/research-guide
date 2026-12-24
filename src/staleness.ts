@@ -38,7 +38,7 @@ export interface StaleReport {
   missing: DocEntry[];
   decisionsMoved: Array<{ issue: number; title: string }>;
   newManualTasks: Array<{ number: number; title: string }>;
-  /** The tracker's own warnings (a cache fallback, a list at its limit). */
+  /** The tracker's warnings (a cache fallback, a list at its limit) and the build's own (icons, shared page addresses). */
   warnings: string[];
 }
 
@@ -78,7 +78,7 @@ export function staleness(
       return i && prev.decisionIssues[n] && prev.decisionIssues[n] !== i.updatedAt ? [{ issue: n, title: i.title }] : [];
     }),
     newManualTasks: firstBuild ? [] : manual.filter((i) => !prev.manualTasks.includes(i.number)).map(({ number, title }) => ({ number, title })),
-    warnings: tracker.warnings,
+    warnings: [...tracker.warnings],
   };
   const next: GuideState = {
     ...prev,

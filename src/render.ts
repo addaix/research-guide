@@ -11,7 +11,7 @@
  * diagrams are Mermaid from a pinned CDN build; charts are inline SVG. The site is a
  * folder with no build step.
  */
-import { Marked } from 'marked';
+import { Marked, type Token, type Tokens } from 'marked';
 import { esc, measureSvg, mixSvg, monthRange, monthsSvg, progressSvg, TONE_COLOR } from './charts.js';
 import type { Area, Chart, Decision, Diagram, DocEntry, Experiment, GuideData, Idea, Tone, Vocabs } from './schema.js';
 import type { DiskDoc, Issue, TrackerData } from './sources.js';
@@ -104,7 +104,7 @@ export const CSS = `
 :root{--ok-text:#1e6b2a;--info-text:#145a9c;--warn-text:#a85300;--neg-text:#a61e1e;--bg:#fbfaf7;--fg:#1d1d1f;--muted:#5f5f64;--card:#fff;--line:#e4e2dc;--accent:#3b5bdb;--ok:#2b8a3e;--info:#1971c2;--warn:#e67700;--neg:#c92a2a;--chip:#f1efe9;--bar:#91a7ff;--top:#3b5bdb}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ok-text:#69db7c;--info-text:#74c0fc;--warn-text:#ffc078;--neg-text:#ff8787;--bg:#141416;--fg:#ececee;--muted:#9a9aa2;--card:#1c1c20;--line:#2e2e34;--accent:#91a7ff;--ok:#69db7c;--info:#74c0fc;--warn:#ffc078;--neg:#ff8787;--chip:#26262c;--bar:#4c6ef5;--top:#91a7ff}}
 :root[data-theme="dark"]{--ok-text:#69db7c;--info-text:#74c0fc;--warn-text:#ffc078;--neg-text:#ff8787;--bg:#141416;--fg:#ececee;--muted:#9a9aa2;--card:#1c1c20;--line:#2e2e34;--accent:#91a7ff;--ok:#69db7c;--info:#74c0fc;--warn:#ffc078;--neg:#ff8787;--chip:#26262c;--bar:#4c6ef5;--top:#91a7ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+html{scroll-padding-top:72px}@media (max-width:480px){html{scroll-padding-top:120px}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 a{color:var(--accent)}header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
 nav{display:flex;gap:4px;overflow-x:auto;padding:8px 16px;max-width:1100px;margin:0 auto}nav a{padding:6px 10px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;text-decoration:none;white-space:nowrap;color:var(--fg)}nav a.on{background:var(--chip);font-weight:600}
 main{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:1.5rem;margin:.3em 0}h2{margin-top:1.4em;border-bottom:1px solid var(--line);padding-bottom:4px;display:flex;align-items:center;gap:8px}
@@ -379,7 +379,7 @@ export function renderTimeline(m: GuideModel): string {
       + is.map((i) => `<li class="k-${i.kind}" data-k="${i.kind}"${i.kind === 'pr' ? ' style="display:none"' : ''}><span class="when">${i.date}</span>${i.html}</li>`).join('') + '</ul></details>';
   }).join('');
   const js = `<script>const f=()=>{const on=[...document.querySelectorAll('.filters input:checked')].map(i=>i.dataset.k);document.querySelectorAll('.tl li').forEach(l=>l.style.display=on.includes(l.dataset.k)?'':'none')};document.querySelectorAll('.filters input').forEach(c=>c.addEventListener('change',f));`
-    + `addEventListener('hashchange',()=>{const d=document.getElementById(location.hash.slice(1));if(d&&d.tagName==='DETAILS')d.open=true});if(location.hash){const d=document.getElementById(location.hash.slice(1));if(d)d.open=true}</script>`;
+    + '</script>';
   return page(m, { file: 'timeline.html', title: pageTitle(m, 'Timeline'), body: `<h1>Timeline</h1>${activityChart(items, 36, (mo) => `#m-${mo}`)}${legend()}<div class="filters">${filters}</div>${body}${js}` });
 }
 
@@ -417,10 +417,47 @@ export function renderHorizon(m: GuideModel): string {
     + (ideas ? `<h2>Ideas</h2><details><summary>${m.ideas.length} ideas</summary><table class="stack"><tr><th>Idea</th><th>What</th><th>Tracked</th></tr>${ideas}</table></details>` : '') });
 }
 
+/** Heading ids by GitHub's rule, so a `#section` link written for GitHub lands here too; a repeated heading gets `-1`, `-2`. (A letter written as a named reference, `&eacute;`, is left out.) */
+function headingIds(): (text: string) => string {
+  const seen = new Map<string, number>();
+  return (text) => {
+    const slug = text.toLowerCase().replace(/[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\- ]/gu, '').replace(/ /g, '-');
+    let id = slug;
+    while (seen.has(id)) {
+      const n = seen.get(slug)! + 1;
+      seen.set(slug, n);
+      id = `${slug}-${n}`;
+    }
+    seen.set(id, 0);
+    return id;
+  };
+}
+
+/** What a character reference stands for, as far as a heading id is concerned: a letter by its number, else nothing. */
+const unescapeRefs = (s: string) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|[a-z]\w+);/gi, (_, dec?: string, hex?: string) => {
+  const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : 0;
+  return code && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+});
+
+/** The words of a heading: no tags, comments or images; code as it is written. */
+const headingText = (tokens: Token[]): string => tokens.map((t) => {
+  if (t.type === 'html' || t.type === 'image') return '';
+  if ('tokens' in t && t.tokens) return headingText(t.tokens);
+  const text = (t as Tokens.Text).text ?? '';
+  return t.type === 'text' ? unescapeRefs(text) : text;
+}).join('');
+
 /** A doc's reading page: its Markdown rendered, links into the repo rewritten to the source or to the guide's own page. */
 export function renderDoc(m: GuideModel, d: DiskDoc, markdown: string): string {
   const marked = new Marked({ gfm: true });
+  const idOf = headingIds();
   marked.use({
+    renderer: {
+      heading({ tokens, depth }) {
+        const id = idOf(headingText(tokens));
+        return `<h${depth}${id ? ` id="${esc(id)}"` : ''}>${this.parser.parseInline(tokens)}</h${depth}>\n`;
+      },
+    },
     walkTokens(token) {
       if (token.type !== 'link' && token.type !== 'image') return;
       const href = token.href;

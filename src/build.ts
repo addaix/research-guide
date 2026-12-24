@@ -16,11 +16,11 @@ import { noIcons, sigilIcons, type IconSource } from './icons.js';
 import { policyFor, startMeasure, type BuildRecord, type Decision, type RebuildPolicy } from './policy.js';
 import { CSS, docPage, iconKey, renderDoc, renderPages, slugOf, type GuideModel, type IconKind } from './render.js';
 import { GuideDataSchema, PrivateDataSchema, vocabsOf, type DocEntry, type GuideData, type PrivateData } from './schema.js';
-import { ghTracker, loadTracker, privateDocs, repoDocs, resolveDocPath, type Tracker } from './sources.js';
+import { ghTracker, loadTracker, privateDocs, repoDocs, resolveDocPath, type DiskDoc, type Tracker } from './sources.js';
 import { readState, reportLines, staleness, writeState, type GuideState, type StaleReport } from './staleness.js';
 
 /** Bump when the page markup changes, so incremental builds re-render every doc page (a CSS change is caught by itself). */
-export const RENDER_VERSION = '2';
+export const RENDER_VERSION = '3';
 
 export type Enricher = (model: GuideModel, ctx: { addTokens(n: number): void }) => void | Promise<void>;
 
@@ -79,6 +79,17 @@ function copyFigures(entries: DocEntry[], cfg: GuideConfig): Map<string, string[
   return figures;
 }
 
+/** Docs whose paths differ only in what an address drops (`a-b.md`, `a/b.md`) share one page; so do two that differ only in case, on a disk that ignores it. */
+function sharedPages(docs: DiskDoc[]): string[] {
+  const byPage = new Map<string, string[]>();
+  for (const path of new Set(docs.map((d) => d.path))) {
+    const page = docPage(path).toLowerCase();
+    byPage.set(page, [...(byPage.get(page) ?? []), path]);
+  }
+  return [...byPage].filter(([, paths]) => paths.length > 1)
+    .map(([page, paths]) => `${paths.join(', ')} have one page address (${page}, letter case aside), so one can take the other's page: rename all but one (an address keeps only the letters a to z and digits of a path)`);
+}
+
 async function drawIcons(source: IconSource, items: Array<{ kind: IconKind; id: string; title: string }>, warnings: string[]): Promise<Map<string, string>> {
   const icons = new Map<string, string>();
   try {
@@ -121,6 +132,7 @@ export async function build(opts: BuildOptions = {}): Promise<BuildResult> {
   const { report, next } = staleness(prev, {
     disk, entries, decisions: data.decisions, tracker, ignore: [...data.ignoreDocs, ...priv.ignoreDocs], now,
   });
+  report.warnings.push(...sharedPages(disk));
 
   mkdirSync(join(cfg.out, 'doc'), { recursive: true });
   const charts = [...data.charts, ...priv.charts];
