@@ -62,8 +62,8 @@ export function throttled({ maxPerDay = 2, cheapSeconds = 20 }: { maxPerDay?: nu
     if (inWindow.length < maxPerDay) return { action: 'rebuild', reason: `${inWindow.length} of ${maxPerDay} rebuilds used in the last 24 h` };
     if (maxPerDay <= 0) return { action: 'skip', reason: 'a limit of 0 rebuilds a day (use --now to rebuild)' };
     // The build whose leaving brings the count under the limit; more than `maxPerDay` can be in the window, as cheap and forced ones count too.
-    const blocking = inWindow.at(-Math.ceil(maxPerDay))!;
-    const nextDue = new Date(Date.parse(blocking.at) + DAY).toISOString();
+    const blocking = inWindow.map((b) => Date.parse(b.at)).sort((a, b) => a - b).at(-Math.ceil(maxPerDay))!;
+    const nextDue = new Date(blocking + DAY).toISOString();
     return { action: 'defer', reason: `${inWindow.length} rebuilds already in the last 24 h (the last took ${(last.wallMs / 1000).toFixed(1)} s)`, nextDue };
   };
 }

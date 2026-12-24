@@ -47,10 +47,34 @@ describe('build', () => {
     expect(readFileSync(join(home, 'site', 'doc', 'docs-research-new-idea.html'), 'utf8')).toContain('<h1 id="a-new-idea">');
   });
 
-  it('refuses two docs that would share one page, and writes nothing', async () => {
-    const { root, home } = makeRepo({ 'docs/a-b.md': '# One\n', 'docs/a/b.md': '# Two\n' });
-    await expect(build(opts(root, home))).rejects.toThrow(/share one page[\s\S]*doc\/docs-a-b\.html: docs\/a(-|\/)b\.md, docs\/a(-|\/)b\.md/);
-    expect(existsSync(join(home, 'site', 'index.html'))).toBe(false);
+  it.each([
+    ['## ![logo](l.png) Title', '-title'],
+    ['## <a name="x"></a>Title', 'title'],
+    ['## H<sub>2</sub>O', 'h2o'],
+    ['## Title <!-- omit in toc -->', 'title-'],
+    ['## R² score', 'r-score'],
+    ['## R&D; costs', 'rd-costs'],
+    ['## `&lt;div&gt;` tag', 'ltdivgt-tag'],
+    ['## Caf&#233; \\*notes\\* **and _more_**', 'café-notes-and-more'],
+  ])('gives %s the id %s', async (line, id) => {
+    const { root, home } = makeRepo({ 'docs/research/one.md': `# One\n\n${line}\n` });
+    await build(opts(root, home));
+    expect(readFileSync(join(home, 'site', 'doc', 'docs-research-one.html'), 'utf8')).toContain(`<h2 id="${id}">`);
+  });
+
+  it('warns about docs that share one page address, and still builds', async () => {
+    const { root, home } = makeRepo({ 'docs/a-b.md': '# One\n', 'docs/a/b.md': '# Two\n', 'docs/研究.md': '# Three\n', 'docs/設計.md': '# Four\n', 'docs/C-d.md': '# Five\n', 'docs/c/d.md': '# Six\n' });
+    const r = await build(opts(root, home));
+    expect(r.status).toBe('built');
+    const shared = r.report!.warnings.filter((w) => w.includes('one page address'));
+    expect(shared).toHaveLength(3);
+    for (const [i, page] of ['docs-a-b', 'docs-c-d', 'docs'].entries()) expect(shared.some((w) => w.includes(`(doc/${page}.html,`)), String(i)).toBe(true);
+  });
+
+  it('says nothing of a doc that two overlapping roots both hold', async () => {
+    const { root, home } = makeRepo();
+    const r = await build({ ...opts(root, home), docsRoots: ['docs', 'docs/research'] });
+    expect(r.report!.warnings.filter((w) => w.includes('one page address'))).toEqual([]);
   });
 
   it('opens the month a link points at with the script every page has, once', async () => {

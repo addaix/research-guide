@@ -11,7 +11,7 @@
  * diagrams are Mermaid from a pinned CDN build; charts are inline SVG. The site is a
  * folder with no build step.
  */
-import { Marked } from 'marked';
+import { Marked, type Token, type Tokens } from 'marked';
 import { esc, measureSvg, mixSvg, monthRange, monthsSvg, progressSvg, TONE_COLOR } from './charts.js';
 import type { Area, Chart, Decision, Diagram, DocEntry, Experiment, GuideData, Idea, Tone, Vocabs } from './schema.js';
 import type { DiskDoc, Issue, TrackerData } from './sources.js';
@@ -417,11 +417,11 @@ export function renderHorizon(m: GuideModel): string {
     + (ideas ? `<h2>Ideas</h2><details><summary>${m.ideas.length} ideas</summary><table class="stack"><tr><th>Idea</th><th>What</th><th>Tracked</th></tr>${ideas}</table></details>` : '') });
 }
 
-/** Heading ids by GitHub's rule, so a `#section` link written for GitHub lands here too; a repeated heading gets `-1`, `-2`. */
+/** Heading ids by GitHub's rule, so a `#section` link written for GitHub lands here too; a repeated heading gets `-1`, `-2`. (A letter written as a named reference, `&eacute;`, is left out.) */
 function headingIds(): (text: string) => string {
   const seen = new Map<string, number>();
   return (text) => {
-    const slug = text.toLowerCase().trim().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replace(/ /g, '-');
+    const slug = text.toLowerCase().replace(/[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\- ]/gu, '').replace(/ /g, '-');
     let id = slug;
     while (seen.has(id)) {
       const n = seen.get(slug)! + 1;
@@ -433,11 +433,19 @@ function headingIds(): (text: string) => string {
   };
 }
 
-/** What a character reference in a heading stands for, as far as a heading id is concerned: a letter by its number, else nothing. */
-const unescapeRefs = (s: string) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|\w+);/gi, (_, dec?: string, hex?: string) => {
+/** What a character reference stands for, as far as a heading id is concerned: a letter by its number, else nothing. */
+const unescapeRefs = (s: string) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|[a-z]\w+);/gi, (_, dec?: string, hex?: string) => {
   const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : 0;
   return code && code <= 0x10ffff ? String.fromCodePoint(code) : '';
 });
+
+/** The words of a heading: no tags, comments or images; code as it is written. */
+const headingText = (tokens: Token[]): string => tokens.map((t) => {
+  if (t.type === 'html' || t.type === 'image') return '';
+  if ('tokens' in t && t.tokens) return headingText(t.tokens);
+  const text = (t as Tokens.Text).text ?? '';
+  return t.type === 'text' ? unescapeRefs(text) : text;
+}).join('');
 
 /** A doc's reading page: its Markdown rendered, links into the repo rewritten to the source or to the guide's own page. */
 export function renderDoc(m: GuideModel, d: DiskDoc, markdown: string): string {
@@ -446,7 +454,7 @@ export function renderDoc(m: GuideModel, d: DiskDoc, markdown: string): string {
   marked.use({
     renderer: {
       heading({ tokens, depth }) {
-        const id = idOf(unescapeRefs(this.parser.parseInline(tokens, this.parser.textRenderer)));
+        const id = idOf(headingText(tokens));
         return `<h${depth}${id ? ` id="${esc(id)}"` : ''}>${this.parser.parseInline(tokens)}</h${depth}>\n`;
       },
     },

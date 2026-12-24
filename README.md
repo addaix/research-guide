@@ -84,7 +84,7 @@ Some repos deploy many times a day, so a deploy hook calls `research-guide build
 
 - Every build records its wall time, CPU time, model tokens and pages written (`research-guide status` shows them).
 - When the last build was cheap (under `cheapSeconds`, default 20 s, with no tokens), every request rebuilds.
-- Otherwise it allows `maxPerDay` rebuilds (default 2) per rolling 24 hours. Requests beyond that are deferred, and the next call after the window opens rebuilds once for all of them. With a limit of 0 they are skipped: only `--now` rebuilds.
+- Otherwise it allows `maxPerDay` rebuilds (default 2) per rolling 24 hours. Requests beyond that are deferred, and the next call after the window opens rebuilds once for all of them. With a limit of 0 every request is skipped, unless there is no build yet or the last one was cheap.
 - Builds are incremental. Git dates are cached by content hash, the tracker snapshot is reused while it is fresh and then refreshed incrementally, and only pages whose inputs changed are rewritten.
 
 The overrides need no code:

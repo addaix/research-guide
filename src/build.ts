@@ -79,15 +79,15 @@ function copyFigures(entries: DocEntry[], cfg: GuideConfig): Map<string, string[
   return figures;
 }
 
-/** Two docs whose paths differ only in what an address drops (`a-b.md`, `a/b.md`) would share one page. */
-function checkPages(docs: DiskDoc[]): void {
+/** Docs whose paths differ only in what an address drops (`a-b.md`, `a/b.md`) share one page; so do two that differ only in case, on a disk that ignores it. */
+function sharedPages(docs: DiskDoc[]): string[] {
   const byPage = new Map<string, string[]>();
-  for (const { path } of docs) byPage.set(docPage(path), [...(byPage.get(docPage(path)) ?? []), path]);
-  const clashes = [...byPage].filter(([, paths]) => paths.length > 1);
-  if (clashes.length) {
-    const lines = clashes.map(([page, paths]) => `  ${page}: ${paths.join(', ')}`).join('\n');
-    throw new Error(`these docs would share one page; rename all but one of each (an address keeps only the letters a to z and digits of a path):\n${lines}`);
+  for (const path of new Set(docs.map((d) => d.path))) {
+    const page = docPage(path).toLowerCase();
+    byPage.set(page, [...(byPage.get(page) ?? []), path]);
   }
+  return [...byPage].filter(([, paths]) => paths.length > 1)
+    .map(([page, paths]) => `${paths.join(', ')} have one page address (${page}, letter case aside), so one can take the other's page: rename all but one (an address keeps only the letters a to z and digits of a path)`);
 }
 
 async function drawIcons(source: IconSource, items: Array<{ kind: IconKind; id: string; title: string }>, warnings: string[]): Promise<Map<string, string>> {
@@ -123,7 +123,6 @@ export async function build(opts: BuildOptions = {}): Promise<BuildResult> {
   const priv = loadPrivate(cfg.privateDataPath);
   const dates = { ...prev.dates };
   const disk = [...repoDocs(cfg.repoRoot, cfg.docsRoots, dates), ...privateDocs(cfg.privateRoots)];
-  checkPages(disk);
   lap('docs');
   const { data: tracker, fetched } = loadTracker(opts.tracker ?? ghTracker(), cfg.trackerCachePath,
     { repo: cfg.repo, epics: data.epics, discussions: data.discussions },
@@ -133,6 +132,7 @@ export async function build(opts: BuildOptions = {}): Promise<BuildResult> {
   const { report, next } = staleness(prev, {
     disk, entries, decisions: data.decisions, tracker, ignore: [...data.ignoreDocs, ...priv.ignoreDocs], now,
   });
+  report.warnings.push(...sharedPages(disk));
 
   mkdirSync(join(cfg.out, 'doc'), { recursive: true });
   const charts = [...data.charts, ...priv.charts];

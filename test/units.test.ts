@@ -38,6 +38,10 @@ describe('throttled policy', () => {
     const at = (iso: string) => p({ now: new Date(iso), history, force: false }).action;
     expect([at('2026-12-13T08:59:59Z'), at('2026-12-13T09:00:00Z')]).toEqual(['defer', 'rebuild']);
   });
+  it('finds that moment in a history that is out of order', () => {
+    const one = throttled({ maxPerDay: 1, cheapSeconds: 0 });
+    expect(one({ now, history: [rec('2026-12-12T09:00:00Z', 60_000), rec('2026-12-12T01:00:00Z', 60_000)], force: false })).toMatchObject({ action: 'defer', nextDue: '2026-12-13T09:00:00.000Z' });
+  });
   it('skips with a limit of 0, whatever the window holds', () => {
     const none = throttled({ maxPerDay: 0, cheapSeconds: 0 });
     for (const at of ['2026-12-01T01:00:00Z', '2026-12-12T01:00:00Z']) {

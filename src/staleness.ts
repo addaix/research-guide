@@ -78,7 +78,7 @@ export function staleness(
       return i && prev.decisionIssues[n] && prev.decisionIssues[n] !== i.updatedAt ? [{ issue: n, title: i.title }] : [];
     }),
     newManualTasks: firstBuild ? [] : manual.filter((i) => !prev.manualTasks.includes(i.number)).map(({ number, title }) => ({ number, title })),
-    warnings: tracker.warnings,
+    warnings: [...tracker.warnings],
   };
   const next: GuideState = {
     ...prev,
