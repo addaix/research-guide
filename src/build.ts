@@ -19,8 +19,8 @@ import { GuideDataSchema, PrivateDataSchema, vocabsOf, type DocEntry, type Guide
 import { ghTracker, loadTracker, privateDocs, repoDocs, resolveDocPath, type DiskDoc, type Tracker } from './sources.js';
 import { readState, reportLines, staleness, writeState, type GuideState, type StaleReport } from './staleness.js';
 
-/** Bump when the page markup changes, so incremental builds re-render every doc page (a CSS change is caught by itself). */
-export const RENDER_VERSION = '3';
+/** Bump when the page markup or the choice of a page's doc changes, so incremental builds re-render every doc page (a CSS change is caught by itself). */
+export const RENDER_VERSION = '4';
 
 export type Enricher = (model: GuideModel, ctx: { addTokens(n: number): void }) => void | Promise<void>;
 
@@ -87,7 +87,17 @@ function sharedPages(docs: DiskDoc[]): string[] {
     byPage.set(page, [...(byPage.get(page) ?? []), path]);
   }
   return [...byPage].filter(([, paths]) => paths.length > 1)
-    .map(([page, paths]) => `${paths.join(', ')} have one page address (${page}, letter case aside), so one can take the other's page: rename all but one (an address keeps only the letters a to z and digits of a path)`);
+    .map(([page, paths]) => `${paths.join(', ')} have one page address (${page}, letter case aside), so only the first may have a page: rename all but one (an address keeps only the letters a to z and digits of a path)`);
+}
+
+/** The docs that get a page: the first of each address, so that the same one is shown at every build. */
+function shownDocs(docs: DiskDoc[], ignoresCase: boolean): DiskDoc[] {
+  const byPage = new Map<string, DiskDoc>();
+  for (const d of docs) {
+    const page = ignoresCase ? docPage(d.path).toLowerCase() : docPage(d.path);
+    if (!byPage.has(page)) byPage.set(page, d);
+  }
+  return [...byPage.values()];
 }
 
 async function drawIcons(source: IconSource, items: Array<{ kind: IconKind; id: string; title: string }>, warnings: string[]): Promise<Map<string, string>> {
@@ -171,17 +181,19 @@ export async function build(opts: BuildOptions = {}): Promise<BuildResult> {
     writeFileSync(join(cfg.out, rel), html());
     written += 1;
   };
-  for (const [rel, html] of Object.entries((opts.render ?? renderPages)(model))) put(rel, keyOf(RENDER_VERSION, withoutFooter(html)), () => html);
+  const rendered = Object.entries((opts.render ?? renderPages)(model));
+  const shown = shownDocs(disk, existsSync(join(cfg.out, 'DOC')));
+  // A doc that left the disk takes its page with it. This comes before the pages are written: on a disk
+  // that ignores case, a page written under a new spelling would land in the old file and go with it.
+  const live = new Set([...rendered.map(([rel]) => rel), ...shown.map((d) => docPage(d.path))]);
+  for (const f of readdirSync(join(cfg.out, 'doc'), { withFileTypes: true })) if (f.isFile() && !live.has(`doc/${f.name}`)) rmSync(join(cfg.out, 'doc', f.name));
+  for (const [rel, html] of rendered) put(rel, keyOf(RENDER_VERSION, withoutFooter(html)), () => html);
   const allPaths = [...model.disk.keys()].sort();
-  for (const d of disk) {
+  for (const d of shown) {
     const e = model.entries.get(d.path);
-    const key = keyOf(RENDER_VERSION, CSS, d.hash, e ?? null, allPaths, tracker.web, data.site.title, model.icons.get(iconKey('doc', d.path)) ?? '', model.figures.get(d.path) ?? []);
+    const key = keyOf(RENDER_VERSION, CSS, d.path, d.hash, e ?? null, allPaths, tracker.web, data.site.title, model.icons.get(iconKey('doc', d.path)) ?? '', model.figures.get(d.path) ?? []);
     put(docPage(d.path), key, () => renderDoc(model, d, readFileSync(d.abs, 'utf8')));
   }
-  // A doc that left the disk takes its page with it.
-  const live = new Set(Object.keys(pages));
-  for (const f of readdirSync(join(cfg.out, 'doc'))) if (!live.has(`doc/${f}`)) rmSync(join(cfg.out, 'doc', f));
-
   lap('render');
   const m = measure.stop();
   const record: BuildRecord = { at: now.toISOString(), ...m, written, kept, trackerFetched: fetched, forced: !!opts.force, phases };

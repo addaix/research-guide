@@ -71,6 +71,43 @@ describe('build', () => {
     for (const [i, page] of ['docs-a-b', 'docs-c-d', 'docs'].entries()) expect(shared.some((w) => w.includes(`(doc/${page}.html,`)), String(i)).toBe(true);
   });
 
+  it('shows the same doc of a shared page address at every build, and writes its page once', async () => {
+    const { root, home } = makeRepo({ 'docs/a-b.md': '# One\n', 'docs/a/b.md': '# Two\n' });
+    const page = () => readFileSync(join(home, 'site', 'doc', 'docs-a-b.html'), 'utf8').match(/<h1[^>]*>([^<]*)/)![1];
+    await build(opts(root, home));
+    const first = page();
+    await build(opts(root, home)); // the index says once what is new, and is written again after that
+    for (const _ of [3, 4]) {
+      const again = await build(opts(root, home));
+      expect([page(), again.record!.written]).toEqual([first, 0]);
+    }
+  });
+
+  it('writes the page of a shared address again when another doc of it, with the same text, comes first', async () => {
+    const { root, home } = makeRepo({ 'docs/a-b.md': '# Same\n', 'docs/a/b.md': '# Same\n' });
+    const source = () => readFileSync(join(home, 'site', 'doc', 'docs-a-b.html'), 'utf8').match(/blob\/HEAD\/(docs\/a[^"]*)/)![1];
+    await build({ ...opts(root, home), docsRoots: ['docs'] });
+    const first = source();
+    await build({ ...opts(root, home), docsRoots: first === 'docs/a-b.md' ? ['docs/a', 'docs'] : ['docs'] });
+    expect([first, source()]).toEqual(['docs/a-b.md', 'docs/a/b.md']);
+  });
+
+  it('keeps a page a renderer of your own puts among the docs, and a folder it did not make', async () => {
+    const { root, home } = makeRepo();
+    mkdirSync(join(home, 'site', 'doc', 'mine'), { recursive: true });
+    writeFileSync(join(home, 'site', 'doc', 'old.html'), '');
+    const mine = opts(root, home, { render: () => ({ 'doc/extra.html': '<p>extra</p>' }) });
+    await build(mine);
+    expect((await build(mine)).record!.written).toBe(0);
+    expect(['extra.html', 'mine', 'old.html'].map((f) => existsSync(join(home, 'site', 'doc', f)))).toEqual([true, true, false]);
+  });
+
+  it.runIf(existsSync(import.meta.filename) && !existsSync(import.meta.filename.toUpperCase()))('gives docs whose pages differ only in case a page each, where the disk tells case apart', async () => {
+    const { root, home } = makeRepo({ 'docs/C-d.md': '# Five\n', 'docs/c/d.md': '# Six\n' });
+    await build(opts(root, home));
+    expect(['docs-C-d.html', 'docs-c-d.html'].map((f) => readFileSync(join(home, 'site', 'doc', f), 'utf8').match(/<h1[^>]*>([^<]*)/)![1])).toEqual(['Five', 'Six']);
+  });
+
   it('says nothing of a doc that two overlapping roots both hold', async () => {
     const { root, home } = makeRepo();
     const r = await build({ ...opts(root, home), docsRoots: ['docs', 'docs/research'] });
