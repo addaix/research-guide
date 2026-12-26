@@ -71,6 +71,18 @@ describe('build', () => {
     for (const [i, page] of ['docs-a-b', 'docs-c-d', 'docs'].entries()) expect(shared.some((w) => w.includes(`(doc/${page}.html,`)), String(i)).toBe(true);
   });
 
+  it('shows the same doc of a shared page address at every build, and writes its page once', async () => {
+    const { root, home } = makeRepo({ 'docs/a-b.md': '# One\n', 'docs/a/b.md': '# Two\n' });
+    const page = () => readFileSync(join(home, 'site', 'doc', 'docs-a-b.html'), 'utf8').match(/<h1[^>]*>([^<]*)/)![1];
+    await build(opts(root, home));
+    const first = page();
+    await build(opts(root, home)); // the index says once what is new, and is written again after that
+    for (const _ of [3, 4]) {
+      const again = await build(opts(root, home));
+      expect([page(), again.record!.written]).toEqual([first, 0]);
+    }
+  });
+
   it('says nothing of a doc that two overlapping roots both hold', async () => {
     const { root, home } = makeRepo();
     const r = await build({ ...opts(root, home), docsRoots: ['docs', 'docs/research'] });
