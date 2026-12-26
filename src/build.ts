@@ -19,8 +19,8 @@ import { GuideDataSchema, PrivateDataSchema, vocabsOf, type DocEntry, type Guide
 import { ghTracker, loadTracker, privateDocs, repoDocs, resolveDocPath, type DiskDoc, type Tracker } from './sources.js';
 import { readState, reportLines, staleness, writeState, type GuideState, type StaleReport } from './staleness.js';
 
-/** Bump when the page markup changes, so incremental builds re-render every doc page (a CSS change is caught by itself). */
-export const RENDER_VERSION = '3';
+/** Bump when the page markup or the choice of a page's doc changes, so incremental builds re-render every doc page (a CSS change is caught by itself). */
+export const RENDER_VERSION = '4';
 
 export type Enricher = (model: GuideModel, ctx: { addTokens(n: number): void }) => void | Promise<void>;
 
@@ -186,12 +186,12 @@ export async function build(opts: BuildOptions = {}): Promise<BuildResult> {
   // A doc that left the disk takes its page with it. This comes before the pages are written: on a disk
   // that ignores case, a page written under a new spelling would land in the old file and go with it.
   const live = new Set([...rendered.map(([rel]) => rel), ...shown.map((d) => docPage(d.path))]);
-  for (const f of readdirSync(join(cfg.out, 'doc'))) if (!live.has(`doc/${f}`)) rmSync(join(cfg.out, 'doc', f));
+  for (const f of readdirSync(join(cfg.out, 'doc'), { withFileTypes: true })) if (f.isFile() && !live.has(`doc/${f.name}`)) rmSync(join(cfg.out, 'doc', f.name));
   for (const [rel, html] of rendered) put(rel, keyOf(RENDER_VERSION, withoutFooter(html)), () => html);
   const allPaths = [...model.disk.keys()].sort();
   for (const d of shown) {
     const e = model.entries.get(d.path);
-    const key = keyOf(RENDER_VERSION, CSS, d.hash, e ?? null, allPaths, tracker.web, data.site.title, model.icons.get(iconKey('doc', d.path)) ?? '', model.figures.get(d.path) ?? []);
+    const key = keyOf(RENDER_VERSION, CSS, d.path, d.hash, e ?? null, allPaths, tracker.web, data.site.title, model.icons.get(iconKey('doc', d.path)) ?? '', model.figures.get(d.path) ?? []);
     put(docPage(d.path), key, () => renderDoc(model, d, readFileSync(d.abs, 'utf8')));
   }
   lap('render');
