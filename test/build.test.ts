@@ -96,7 +96,9 @@ describe('build', () => {
     const { root, home } = makeRepo();
     mkdirSync(join(home, 'site', 'doc', 'mine'), { recursive: true });
     writeFileSync(join(home, 'site', 'doc', 'old.html'), '');
-    await build(opts(root, home, { render: () => ({ 'doc/extra.html': '<p>extra</p>' }) }));
+    const mine = opts(root, home, { render: () => ({ 'doc/extra.html': '<p>extra</p>' }) });
+    await build(mine);
+    expect((await build(mine)).record!.written).toBe(0);
     expect(['extra.html', 'mine', 'old.html'].map((f) => existsSync(join(home, 'site', 'doc', f)))).toEqual([true, true, false]);
   });
 
